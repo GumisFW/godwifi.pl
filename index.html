@@ -6137,17 +6137,16 @@
       const flappyWin = document.getElementById('flappyWin');
       const taskFlappy = document.getElementById('taskFlappy');
       
-      // Initialize BEFORE opening window
-      setTimeout(() => {
-        if (window.initDesktopFlappy) {
-          initDesktopFlappy();
-        }
-      }, 100);
+      toggleWindow(flappyWin, null, ()=>{ 
+        taskFlappy.style.display = "none";
+        stopDesktopFlappy();
+      });
       
-      toggleWindow(flappyWin, null, ()=>{ taskFlappy.style.display = "none"; });
       if (flappyWin.classList.contains("open")){
         taskFlappy.style.display = "flex";
         taskFlappy.classList.add("active");
+        // Initialize immediately after opening
+        initDesktopFlappy();
       }
     }
   };
@@ -6159,13 +6158,14 @@
   const taskFlappy = document.getElementById("taskFlappy");
   if (taskFlappy) {
     taskFlappy.addEventListener("click", ()=> {
-      toggleWindow(flappyWin, null, ()=>{ taskFlappy.style.display = "none"; });
-      // Initialize after window opens
-      setTimeout(() => {
-        if (flappyWin.classList.contains("open") && window.initDesktopFlappy) {
-          initDesktopFlappy();
-        }
-      }, 100);
+      toggleWindow(flappyWin, null, ()=>{ 
+        taskFlappy.style.display = "none";
+        stopDesktopFlappy();
+      });
+      
+      if (flappyWin.classList.contains("open")) {
+        initDesktopFlappy();
+      }
     });
   }
 
@@ -6904,20 +6904,6 @@
     }
   };
 
-  // Close Mobile App
-  window.closeMobileApp = function(appId) {
-    const appWindow = document.getElementById(appId);
-    if (appWindow) {
-      appWindow.classList.remove('open');
-      
-      // Stop music when leaving Music app
-      if (appId === 'mobileMusic' && mobileAudio && !mobileAudio.paused) {
-        mobileAudio.pause();
-        updateMobilePlayIcon();
-      }
-    }
-  };
-
   // App Icon Clicks
   document.querySelectorAll('.mobile-app, .dock-app').forEach(app => {
     app.addEventListener('click', function() {
@@ -6943,7 +6929,20 @@
           initMobileVideos();
           break;
         case 'files':
+          // Reset stack when opening Files app from home
+          mobileFilesStack = [];
+          console.log('Opening Files app, reset stack:', mobileFilesStack);
           openMobileApp('mobileFiles');
+          // Make sure root view is shown
+          const rootEl = document.getElementById('mobileFilesRoot');
+          if (rootEl) rootEl.style.display = 'block';
+          const allViews = ['mobileFilesDrive', 'mobileFilesBin', 'mobileFilesFolder', 'mobileFilesKoncert'];
+          allViews.forEach(view => {
+            const el = document.getElementById(view);
+            if (el) el.style.display = 'none';
+          });
+          const titleEl = document.getElementById('mobileFilesTitle');
+          if (titleEl) titleEl.textContent = 'Files';
           break;
         case 'instagram':
           window.open('https://instagram.com/god.wifi', '_blank');
@@ -7298,46 +7297,59 @@
   let mobileFilesStack = [];
   
   window.openMobileFolder = function(folder) {
-    console.log('Opening mobile folder:', folder);
+    console.log('Opening mobile folder:', folder, 'Current stack:', mobileFilesStack);
     const titleEl = document.getElementById('mobileFilesTitle');
     const allViews = ['mobileFilesRoot', 'mobileFilesDrive', 'mobileFilesBin', 'mobileFilesFolder', 'mobileFilesKoncert'];
     
+    // Hide all views
     allViews.forEach(view => {
       const el = document.getElementById(view);
       if (el) el.style.display = 'none';
     });
     
+    // Handle navigation based on folder type
     switch(folder) {
       case 'drive':
         const driveEl = document.getElementById('mobileFilesDrive');
         if (driveEl) driveEl.style.display = 'block';
         if (titleEl) titleEl.textContent = 'Dysk';
         mobileFilesStack.push('drive');
+        console.log('Pushed drive, stack:', mobileFilesStack);
         break;
+        
       case 'bin':
         const binEl = document.getElementById('mobileFilesBin');
         if (binEl) binEl.style.display = 'block';
         if (titleEl) titleEl.textContent = 'Kosz';
         mobileFilesStack.push('bin');
+        console.log('Pushed bin, stack:', mobileFilesStack);
         break;
+        
       case 'folder':
         const folderEl = document.getElementById('mobileFilesFolder');
         if (folderEl) folderEl.style.display = 'block';
         if (titleEl) titleEl.textContent = 'Folder';
         mobileFilesStack.push('folder');
+        console.log('Pushed folder, stack:', mobileFilesStack);
         break;
+        
       case 'koncert':
         const koncertEl = document.getElementById('mobileFilesKoncert');
         if (koncertEl) koncertEl.style.display = 'block';
         if (titleEl) titleEl.textContent = 'koncert';
         mobileFilesStack.push('koncert');
+        console.log('Pushed koncert, stack:', mobileFilesStack);
         break;
+        
       case 'photos':
+        // Close Files and open Photos app
         closeMobileApp('mobileFiles');
         openMobileApp('mobilePhotos');
         initMobilePhotos();
         break;
+        
       case 'videos':
+        // Close Files and open Videos app
         closeMobileApp('mobileFiles');
         openMobileApp('mobileVideos');
         initMobileVideos();
@@ -7353,27 +7365,91 @@
     alert('🔒 Ten plik jest zabezpieczony hasłem.\n\nDla dostępu użyj wersji desktop.');
   };
   
-  // Handle back button in Files app
-  const originalCloseMobileApp = window.closeMobileApp;
+  // Handle back button in Files app and close all apps
   window.closeMobileApp = function(appId) {
+    console.log('closeMobileApp called for:', appId, 'Stack:', mobileFilesStack);
+    
+    // Special handling for Files app with navigation stack
     if (appId === 'mobileFiles' && mobileFilesStack.length > 0) {
-      mobileFilesStack.pop();
+      // Pop current folder
+      const currentFolder = mobileFilesStack.pop();
+      console.log('Popped:', currentFolder, 'Remaining stack:', mobileFilesStack);
       
       if (mobileFilesStack.length > 0) {
+        // Navigate to previous folder WITHOUT pushing again
         const prevFolder = mobileFilesStack[mobileFilesStack.length - 1];
-        mobileFilesStack.pop();
-        openMobileFolder(prevFolder);
+        console.log('Going back to:', prevFolder);
+        
+        const titleEl = document.getElementById('mobileFilesTitle');
+        const allViews = ['mobileFilesRoot', 'mobileFilesDrive', 'mobileFilesBin', 'mobileFilesFolder', 'mobileFilesKoncert'];
+        
+        // Hide all views
+        allViews.forEach(view => {
+          const el = document.getElementById(view);
+          if (el) el.style.display = 'none';
+        });
+        
+        // Show previous folder view
+        let viewId, title;
+        switch(prevFolder) {
+          case 'drive':
+            viewId = 'mobileFilesDrive';
+            title = 'Dysk';
+            break;
+          case 'bin':
+            viewId = 'mobileFilesBin';
+            title = 'Kosz';
+            break;
+          case 'folder':
+            viewId = 'mobileFilesFolder';
+            title = 'Folder';
+            break;
+          case 'koncert':
+            viewId = 'mobileFilesKoncert';
+            title = 'koncert';
+            break;
+        }
+        
+        if (viewId) {
+          const el = document.getElementById(viewId);
+          if (el) el.style.display = 'block';
+          if (titleEl) titleEl.textContent = title;
+        }
+        return; // Don't close the app, just navigate back
       } else {
+        // Return to root
+        console.log('Returning to root');
         const allViews = ['mobileFilesDrive', 'mobileFilesBin', 'mobileFilesFolder', 'mobileFilesKoncert'];
         allViews.forEach(view => {
           const el = document.getElementById(view);
           if (el) el.style.display = 'none';
         });
-        document.getElementById('mobileFilesRoot').style.display = 'block';
-        document.getElementById('mobileFilesTitle').textContent = 'Files';
+        const rootEl = document.getElementById('mobileFilesRoot');
+        if (rootEl) rootEl.style.display = 'block';
+        const titleEl = document.getElementById('mobileFilesTitle');
+        if (titleEl) titleEl.textContent = 'Files';
+        return; // Don't close the app, show root
       }
-    } else {
-      originalCloseMobileApp(appId);
+    }
+    
+    // For all apps (including Files when stack is empty)
+    const app = document.getElementById(appId);
+    if (app) {
+      app.classList.remove('open');
+      
+      // Stop music when leaving Music app
+      if (appId === 'mobileMusic' && window.mobileAudio && !window.mobileAudio.paused) {
+        window.mobileAudio.pause();
+        if (window.updateMobilePlayIcon) {
+          window.updateMobilePlayIcon();
+        }
+      }
+      
+      // Reset Files stack when fully closing Files app
+      if (appId === 'mobileFiles') {
+        mobileFilesStack = [];
+        console.log('Files app closed, stack reset');
+      }
     }
   };
   
@@ -7553,90 +7629,71 @@
     const ctx = mobileGameCtx;
     const canvas = mobileGameCanvas;
     
-    // Futuristic gradient background
+    // Clean minimalist background
     const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    gradient.addColorStop(0, '#0f0e17');
-    gradient.addColorStop(0.5, '#1a1825');
-    gradient.addColorStop(1, '#2a2438');
+    gradient.addColorStop(0, '#f8f9fa');
+    gradient.addColorStop(1, '#e9ecef');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     
-    // Grid pattern (subtle)
-    ctx.strokeStyle = 'rgba(102, 126, 234, 0.05)';
+    // Simple grid pattern
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.04)';
     ctx.lineWidth = 1;
-    for (let i = 0; i < canvas.height; i += 30) {
+    for (let i = 0; i < canvas.height; i += 40) {
       ctx.beginPath();
       ctx.moveTo(0, i);
       ctx.lineTo(canvas.width, i);
       ctx.stroke();
     }
     
-    // Pipes - clean futuristic design
+    // Pipes - clean minimal design
     mobilePipes.forEach(pipe => {
-      // Gradient for pipes
-      const pipeGradient = ctx.createLinearGradient(pipe.x, 0, pipe.x + 60, 0);
-      pipeGradient.addColorStop(0, '#667eea');
-      pipeGradient.addColorStop(0.5, '#764ba2');
-      pipeGradient.addColorStop(1, '#667eea');
+      // Simple solid pipes
+      ctx.fillStyle = '#495057';
       
       // Top pipe
-      ctx.fillStyle = pipeGradient;
       ctx.fillRect(pipe.x, 0, 60, pipe.topHeight);
       
       // Top pipe cap
-      ctx.fillStyle = '#8B5CF6';
-      ctx.fillRect(pipe.x - 5, pipe.topHeight - 20, 70, 20);
+      ctx.fillStyle = '#343a40';
+      ctx.fillRect(pipe.x - 5, pipe.topHeight - 15, 70, 15);
       
       // Bottom pipe
-      ctx.fillStyle = pipeGradient;
+      ctx.fillStyle = '#495057';
       ctx.fillRect(pipe.x, pipe.bottomY, 60, canvas.height - pipe.bottomY);
       
       // Bottom pipe cap
-      ctx.fillStyle = '#8B5CF6';
-      ctx.fillRect(pipe.x - 5, pipe.bottomY, 70, 20);
+      ctx.fillStyle = '#343a40';
+      ctx.fillRect(pipe.x - 5, pipe.bottomY, 70, 15);
       
-      // Glow effect
-      ctx.shadowBlur = 15;
-      ctx.shadowColor = '#667eea';
-      ctx.strokeStyle = 'rgba(102, 126, 234, 0.6)';
+      // Clean outline
+      ctx.strokeStyle = '#212529';
       ctx.lineWidth = 2;
       ctx.strokeRect(pipe.x, 0, 60, pipe.topHeight);
       ctx.strokeRect(pipe.x, pipe.bottomY, 60, canvas.height - pipe.bottomY);
-      ctx.shadowBlur = 0;
     });
     
-    // Bird - glowing circle design
-    const birdGradient = ctx.createRadialGradient(
-      mobileBird.x, mobileBird.y, 0,
-      mobileBird.x, mobileBird.y, mobileBird.radius
-    );
-    birdGradient.addColorStop(0, '#ffffff');
-    birdGradient.addColorStop(0.7, '#a78bfa');
-    birdGradient.addColorStop(1, '#667eea');
-    
-    ctx.fillStyle = birdGradient;
-    ctx.shadowBlur = 20;
-    ctx.shadowColor = '#a78bfa';
+    // Bird - simple clean circle
+    ctx.fillStyle = '#212529';
     ctx.beginPath();
     ctx.arc(mobileBird.x, mobileBird.y, mobileBird.radius, 0, Math.PI * 2);
     ctx.fill();
     
-    // Bird outer glow
-    ctx.strokeStyle = 'rgba(167, 139, 250, 0.8)';
-    ctx.lineWidth = 3;
+    // White outline
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.shadowBlur = 0;
     
-    // Bird eye
-    ctx.fillStyle = '#1a1825';
-    ctx.beginPath();
-    ctx.arc(mobileBird.x + 8, mobileBird.y - 5, 4, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Bird eye highlight
+    // Simple eye
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(mobileBird.x + 10, mobileBird.y - 6, 2, 0, Math.PI * 2);
+    ctx.arc(mobileBird.x + 5, mobileBird.y - 3, 3, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Eye pupil
+    ctx.fillStyle = '#212529';
+    ctx.beginPath();
+    ctx.arc(mobileBird.x + 6, mobileBird.y - 3, 1.5, 0, Math.PI * 2);
     ctx.fill();
   }
   
@@ -7649,22 +7706,25 @@
       mobileGameAnimationFrame = null;
     }
     
-    // Show game over on canvas
+    // Show game over on canvas - minimalist
     const ctx = mobileGameCtx;
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.fillRect(0, 0, mobileGameCanvas.width, mobileGameCanvas.height);
     
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#212529';
     ctx.font = 'bold 32px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('Game Over', mobileGameCanvas.width / 2, mobileGameCanvas.height / 2 - 40);
     
     ctx.font = '20px sans-serif';
+    ctx.fillStyle = '#495057';
     ctx.fillText(`Score: ${mobileGameScore}`, mobileGameCanvas.width / 2, mobileGameCanvas.height / 2);
+    
+    ctx.fillStyle = '#6c757d';
     ctx.fillText(`Best: ${mobileGameBestScore}`, mobileGameCanvas.width / 2, mobileGameCanvas.height / 2 + 30);
     
     ctx.font = '16px sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillStyle = '#868e96';
     ctx.fillText('Tap to restart', mobileGameCanvas.width / 2, mobileGameCanvas.height / 2 + 70);
     
     // Allow restart
@@ -7870,147 +7930,79 @@
       return;
     }
     
-    // Futuristic gradient background
+    // Clean minimalist background - simple gradient
     const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-    gradient.addColorStop(0, '#0f0e17');
-    gradient.addColorStop(0.5, '#1a1825');
-    gradient.addColorStop(1, '#2a2438');
+    gradient.addColorStop(0, '#f8f9fa');
+    gradient.addColorStop(1, '#e9ecef');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     
-    // Animated grid pattern
-    ctx.strokeStyle = 'rgba(102, 126, 234, 0.08)';
+    // Simple grid lines - subtle
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.03)';
     ctx.lineWidth = 1;
-    const gridOffset = (Date.now() / 50) % 40;
-    for (let i = -40; i < canvas.height + 40; i += 40) {
+    for (let i = 0; i < canvas.height; i += 50) {
       ctx.beginPath();
-      ctx.moveTo(0, i + gridOffset);
-      ctx.lineTo(canvas.width, i + gridOffset);
+      ctx.moveTo(0, i);
+      ctx.lineTo(canvas.width, i);
       ctx.stroke();
     }
     
-    // Floating particles
-    ctx.fillStyle = 'rgba(167, 139, 250, 0.2)';
-    for (let i = 0; i < 20; i++) {
-      const x = (i * 50 + Date.now() / 10) % canvas.width;
-      const y = (i * 37) % canvas.height;
+    // Vertical grid
+    for (let i = 0; i < canvas.width; i += 50) {
       ctx.beginPath();
-      ctx.arc(x, y, 2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, canvas.height);
+      ctx.stroke();
     }
     
-    // Pipes - clean futuristic design
+    // Pipes - clean minimal design
     desktopPipes.forEach(pipe => {
-      // Gradient for pipes
-      const pipeGradient = ctx.createLinearGradient(pipe.x, 0, pipe.x + 70, 0);
-      pipeGradient.addColorStop(0, '#667eea');
-      pipeGradient.addColorStop(0.5, '#764ba2');
-      pipeGradient.addColorStop(1, '#667eea');
+      // Simple solid color pipes
+      ctx.fillStyle = '#495057';
       
       // Top pipe
-      ctx.fillStyle = pipeGradient;
       ctx.fillRect(pipe.x, 0, 70, pipe.topHeight);
       
-      // Top pipe cap with glow
-      ctx.fillStyle = '#8B5CF6';
-      ctx.shadowBlur = 10;
-      ctx.shadowColor = '#8B5CF6';
-      ctx.fillRect(pipe.x - 8, pipe.topHeight - 25, 86, 25);
+      // Top pipe cap
+      ctx.fillStyle = '#343a40';
+      ctx.fillRect(pipe.x - 5, pipe.topHeight - 20, 80, 20);
       
       // Bottom pipe
-      ctx.fillStyle = pipeGradient;
+      ctx.fillStyle = '#495057';
       ctx.fillRect(pipe.x, pipe.bottomY, 70, canvas.height - pipe.bottomY);
       
-      // Bottom pipe cap with glow
-      ctx.fillStyle = '#8B5CF6';
-      ctx.fillRect(pipe.x - 8, pipe.bottomY, 86, 25);
-      ctx.shadowBlur = 0;
+      // Bottom pipe cap
+      ctx.fillStyle = '#343a40';
+      ctx.fillRect(pipe.x - 5, pipe.bottomY, 80, 20);
       
-      // Neon outline
-      ctx.strokeStyle = 'rgba(139, 92, 246, 0.8)';
+      // Clean outline
+      ctx.strokeStyle = '#212529';
       ctx.lineWidth = 2;
       ctx.strokeRect(pipe.x, 0, 70, pipe.topHeight);
       ctx.strokeRect(pipe.x, pipe.bottomY, 70, canvas.height - pipe.bottomY);
-      
-      // Inner details - circuit pattern
-      ctx.strokeStyle = 'rgba(167, 139, 250, 0.3)';
-      ctx.lineWidth = 1;
-      for (let y = 10; y < pipe.topHeight - 30; y += 20) {
-        ctx.beginPath();
-        ctx.moveTo(pipe.x + 15, y);
-        ctx.lineTo(pipe.x + 55, y);
-        ctx.stroke();
-      }
-      for (let y = pipe.bottomY + 30; y < canvas.height - 10; y += 20) {
-        ctx.beginPath();
-        ctx.moveTo(pipe.x + 15, y);
-        ctx.lineTo(pipe.x + 55, y);
-        ctx.stroke();
-      }
     });
     
-    // Bird - glowing orb design
-    const birdGradient = ctx.createRadialGradient(
-      desktopBird.x, desktopBird.y, 0,
-      desktopBird.x, desktopBird.y, desktopBird.radius * 1.5
-    );
-    birdGradient.addColorStop(0, '#ffffff');
-    birdGradient.addColorStop(0.4, '#f0abfc');
-    birdGradient.addColorStop(0.7, '#a78bfa');
-    birdGradient.addColorStop(1, 'rgba(102, 126, 234, 0)');
-    
-    // Outer glow
-    ctx.fillStyle = birdGradient;
-    ctx.shadowBlur = 30;
-    ctx.shadowColor = '#a78bfa';
-    ctx.beginPath();
-    ctx.arc(desktopBird.x, desktopBird.y, desktopBird.radius * 1.5, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Core bird
-    const coreGradient = ctx.createRadialGradient(
-      desktopBird.x - 5, desktopBird.y - 5, 0,
-      desktopBird.x, desktopBird.y, desktopBird.radius
-    );
-    coreGradient.addColorStop(0, '#ffffff');
-    coreGradient.addColorStop(1, '#c4b5fd');
-    
-    ctx.fillStyle = coreGradient;
-    ctx.shadowBlur = 15;
-    ctx.shadowColor = '#ffffff';
+    // Bird - simple clean circle
+    ctx.fillStyle = '#212529';
     ctx.beginPath();
     ctx.arc(desktopBird.x, desktopBird.y, desktopBird.radius, 0, Math.PI * 2);
     ctx.fill();
     
-    // Neon ring
-    ctx.strokeStyle = '#a78bfa';
+    // White outline
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
-    ctx.shadowBlur = 10;
-    ctx.shadowColor = '#a78bfa';
-    ctx.beginPath();
-    ctx.arc(desktopBird.x, desktopBird.y, desktopBird.radius + 3, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.shadowBlur = 0;
     
-    // Bird eye
-    ctx.fillStyle = '#1a1825';
-    ctx.beginPath();
-    ctx.arc(desktopBird.x + 8, desktopBird.y - 5, 5, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Eye highlight
+    // Simple eye
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(desktopBird.x + 10, desktopBird.y - 7, 2, 0, Math.PI * 2);
+    ctx.arc(desktopBird.x + 6, desktopBird.y - 4, 4, 0, Math.PI * 2);
     ctx.fill();
     
-    // Trail effect
-    ctx.fillStyle = 'rgba(167, 139, 250, 0.1)';
+    // Eye pupil
+    ctx.fillStyle = '#212529';
     ctx.beginPath();
-    ctx.arc(desktopBird.x - 15, desktopBird.y, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(desktopBird.x - 25, desktopBird.y, 6, 0, Math.PI * 2);
+    ctx.arc(desktopBird.x + 7, desktopBird.y - 4, 2, 0, Math.PI * 2);
     ctx.fill();
   }
   
@@ -8023,45 +8015,37 @@
       desktopFlappyAnimationFrame = null;
     }
     
-    // Draw game over screen
+    // Draw game over screen - minimalist
     const ctx = desktopFlappyCtx;
     const canvas = desktopFlappyCanvas;
     
-    // Dark overlay
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+    // Semi-transparent overlay
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     
-    // Neon box
-    ctx.strokeStyle = '#667eea';
+    // Simple box
+    ctx.strokeStyle = '#212529';
     ctx.lineWidth = 3;
-    ctx.shadowBlur = 20;
-    ctx.shadowColor = '#667eea';
     ctx.strokeRect(canvas.width / 2 - 200, canvas.height / 2 - 120, 400, 240);
-    ctx.shadowBlur = 0;
     
     // Title
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#212529';
     ctx.font = 'bold 48px sans-serif';
     ctx.textAlign = 'center';
-    ctx.shadowBlur = 15;
-    ctx.shadowColor = '#a78bfa';
     ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 50);
     
     // Scores
     ctx.font = '28px sans-serif';
-    ctx.fillStyle = '#f0abfc';
-    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#495057';
     ctx.fillText(`Score: ${desktopFlappyScore}`, canvas.width / 2, canvas.height / 2 + 10);
     
-    ctx.fillStyle = '#c4b5fd';
+    ctx.fillStyle = '#6c757d';
     ctx.fillText(`Best: ${desktopFlappyBest}`, canvas.width / 2, canvas.height / 2 + 50);
     
     // Instruction
     ctx.font = '18px sans-serif';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.shadowBlur = 5;
+    ctx.fillStyle = '#868e96';
     ctx.fillText('Press SPACE or CLICK to restart', canvas.width / 2, canvas.height / 2 + 95);
-    ctx.shadowBlur = 0;
     
     // Allow restart
     setTimeout(() => {
